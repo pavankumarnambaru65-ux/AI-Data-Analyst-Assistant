@@ -1,40 +1,110 @@
+
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
+
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Analyst PRO</title>
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>OmniAgent AI</title>
 
     <link rel="stylesheet" href="/static/style.css">
+
 </head>
 
 <body>
 
-    <h1>🤖 AI Analyst PRO</h1>
+    <h1>🤖 OmniAgent AI</h1>
+
+    <p>Your Intelligent AI Assistant</p>
 
     <hr>
 
-    <h3>Upload CSV File</h3>
+    <!-- File Upload Section -->
 
-    <input type="file" id="csvFile" accept=".csv">
+    <h3>Upload Your File (Optional)</h3>
+
+    <input
+        type="file"
+        id="fileInput"
+        accept=".csv,.xlsx,.pdf,.docx,.txt,.json"
+    >
+
+    <p>Supported formats: CSV, Excel, PDF, Word, TXT, JSON</p>
+
+    <p>Maximum file size: 10 MB</p>
+
+    <div id="fileInfo"></div>
+
+    <hr>
+
+    <!-- Conversation Mode -->
+
+    <h3>Conversation Mode</h3>
+
+    <label>
+
+        <input
+            type="radio"
+            name="conversationMode"
+            id="generalMode"
+            value="general"
+            checked
+        >
+
+        General Conversation
+
+    </label>
 
     <br><br>
+
+    <label>
+
+        <input
+            type="radio"
+            name="conversationMode"
+            id="fileMode"
+            value="file"
+        >
+
+        Ask About Uploaded File
+
+    </label>
+
+    <hr>
+
+    <!-- Question Section -->
 
     <h3>Ask Your Question</h3>
 
-    <input type="text" id="questionInput" placeholder="Ask anything about your data">
+    <textarea
+        id="questionInput"
+        rows="4"
+        placeholder="Ask OmniAgent anything..."
+        style="width: 100%; box-sizing: border-box;"
+    ></textarea>
 
     <br><br>
 
-    <button id="analyzeBtn">Analyze Data</button>
+    <button id="analyzeBtn">
+
+        Ask OmniAgent
+
+    </button>
 
     <hr>
+
+    <!-- AI Response Section -->
 
     <h3>AI Response</h3>
 
     <div class="response-box" id="responseBox">
+
         Waiting for your question...
+
     </div>
 
     <script src="/static/script.js"></script>

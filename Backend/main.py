@@ -2,6 +2,8 @@ from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
+from tools.file_tools import process_file, MAX_FILE_SIZE
+from services.question_router import route_question
 
 import pandas as pd
 import io
@@ -19,6 +21,10 @@ app = FastAPI()
 
 
 # Store uploaded CSV in application state
+# Store uploaded file content
+app.state.uploaded_file = None
+
+# Retain existing DataFrame functionality
 app.state.df = None
 
 
@@ -63,33 +69,93 @@ def home():
 
 
 # -----------------------------
-# Upload CSV
+# Universal File Upload
 # -----------------------------
 
 @app.post("/upload")
 async def upload_file(file: UploadFile = File(...)):
 
     try:
-        contents = await file.read()
 
-        df = pd.read_csv(io.BytesIO(contents))
+        contents = await file.read(MAX_FILE_SIZE + 1)
 
-        app.state.df = df
-
-        return {
-            "filename": file.filename,
-            "rows": len(df),
-            "columns": list(df.columns),
-            "data_types": df.dtypes.astype(str).to_dict(),
-            "missing_values": df.isnull().sum().to_dict()
-        }
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unable to read CSV file: {str(e)}"
+        # Process uploaded file
+        processed_file = process_file(
+            file.filename,
+            contents
         )
 
+        # Prepare response metadata
+        response = {
+            "message": "File uploaded successfully.",
+            "filename": processed_file["filename"],
+            "file_type": processed_file["file_type"],
+            "content_type": processed_file["content_type"],
+            "file_size": processed_file["file_size"]
+        }
+
+        # Structured data
+        if processed_file["content_type"] == "structured":
+
+            df = processed_file["data"]
+
+            response.update({
+                "rows": len(df),
+                "columns": list(df.columns),
+                "data_types": df.dtypes.astype(str).to_dict(),
+                "missing_values": df.isnull().sum().to_dict()
+            })
+
+        # Text documents
+        elif processed_file["content_type"] == "text":
+
+            text = processed_file["data"]
+
+            response.update({
+                "characters": len(text),
+                "words": len(text.split()),
+                "preview": text[:500]
+            })
+
+        # General JSON content
+        elif processed_file["content_type"] == "json":
+
+            response.update({
+                "preview": json.dumps(
+                    processed_file["data"],
+                    ensure_ascii=False
+                )[:500]
+            })
+
+        # Store successfully processed content
+        app.state.uploaded_file = processed_file
+
+        # Maintain compatibility with existing data analysis
+        app.state.df = (
+            processed_file["data"]
+            if processed_file["content_type"] == "structured"
+            else None
+        )
+
+        return response
+
+    except ValueError as e:
+
+        raise HTTPException(
+            status_code=400,
+            detail=str(e)
+        )
+
+    except Exception as e:
+
+        raise HTTPException(
+            status_code=500,
+            detail="An unexpected file processing error occurred."
+        ) from e
+
+    finally:
+
+        await file.close()
 
 # -----------------------------
 # Question Model
@@ -97,22 +163,54 @@ async def upload_file(file: UploadFile = File(...)):
 
 class QuestionRequest(BaseModel):
     question: str
+    use_file: bool = True
 
 
 # -----------------------------
 # Ask Question
 # -----------------------------
 
+
 @app.post("/ask")
 async def ask_question(request: QuestionRequest):
 
-    # Check CSV upload
-    if app.state.df is None:
-        return {
-            "error": "Please upload a CSV file first."
-        }
+    try:
 
-    df = app.state.df
+        uploaded_file = (
+            app.state.uploaded_file
+            if request.use_file
+            else None
+        )
+
+        routed_response = route_question(
+            request.question,
+            uploaded_file
+        )
+
+    except ValueError as e:
+
+        raise HTTPException(
+            status_code=400,
+            detail=str(e)
+        )
+
+    except Exception as e:
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to process the question."
+        ) from e
+
+    # General, Document, JSON and Summarization
+
+    if routed_response["response_type"] == "text":
+
+        return routed_response
+
+    # Existing Structured Data Analysis
+
+    df = uploaded_file["data"]
+
 
     # Dataset information for Gemini
     schema = {
@@ -424,9 +522,12 @@ chart_type
     # Final response
     # -----------------------------
 
+    
     return {
-        "question": request.question,
-        "chart": chart,
-        "insights": insights,
-        "data": result.to_dict(orient="records")
-    }
+    "question": request.question,
+    "response_type": "structured",
+    "source": "data_analysis",
+    "chart": chart,
+    "insights": insights,
+    "data": result.to_dict(orient="records")
+}
