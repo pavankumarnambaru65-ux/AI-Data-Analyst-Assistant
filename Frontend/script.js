@@ -280,21 +280,21 @@ analyzeButton.addEventListener("click", async function () {
 
         const result = await askResponse.json();
 
-        if (!askResponse.ok || result.error) {
-
-            throw new Error(
-
-                result.error ||
-
-                (
-                    typeof result.detail === "string"
-                        ? result.detail
-                        : "Unable to process your question."
-                )
-
-            );
-
-        }
+        if (
+    !askResponse.ok ||
+    result.status === "error" ||
+    result.error
+) {
+    throw new Error(
+        result.message ||
+        result.error ||
+        (
+            typeof result.detail === "string"
+                ? result.detail
+                : "Unable to process your question."
+        )
+    );
+}
 
         displayAIResponse(result);
 

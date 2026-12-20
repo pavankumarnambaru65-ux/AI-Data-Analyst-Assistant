@@ -4,6 +4,21 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from tools.file_tools import process_file, MAX_FILE_SIZE
 from services.question_router import route_question
+from fastapi.responses import JSONResponse
+
+from services.response_formatter import format_response
+
+from services.error_handler import (
+    OmniAgentError,
+    InvalidInputError,
+    AIServiceError,
+    format_error_response
+)
+
+from services.capability_manager import (
+    get_supported_capabilities,
+    get_unsupported_capabilities
+)
 
 import pandas as pd
 import io
@@ -18,6 +33,15 @@ from services.chart_generator import generate_chart
 
 
 app = FastAPI()
+@app.exception_handler(OmniAgentError)
+async def omniagent_exception_handler(request, exc):
+
+    error_response = format_error_response(exc)
+
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=error_response
+    )
 
 
 # Store uploaded CSV in application state
@@ -176,36 +200,50 @@ async def ask_question(request: QuestionRequest):
 
     try:
 
+        if not request.question.strip():
+            raise InvalidInputError(
+                "Question cannot be empty."
+            )
+
         uploaded_file = (
             app.state.uploaded_file
             if request.use_file
             else None
         )
 
+        if request.use_file and uploaded_file is None:
+            raise InvalidInputError(
+                "Please upload a file first."
+            )
+
         routed_response = route_question(
             request.question,
             uploaded_file
         )
 
-    except ValueError as e:
+    except OmniAgentError:
+        raise
 
-        raise HTTPException(
-            status_code=400,
-            detail=str(e)
+    except ValueError:
+        raise InvalidInputError(
+            "Unable to process the supplied input."
         )
 
     except Exception as e:
-
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to process the question."
+        raise AIServiceError(
+            "Unable to process your request. "
+            "Please try again."
         ) from e
-
-    # General, Document, JSON and Summarization
 
     if routed_response["response_type"] == "text":
 
-        return routed_response
+        return format_response(
+            routed_response,
+            question=request.question
+        )
+
+    # Keep the existing structured data analysis
+    # pipeline below this line.
 
     # Existing Structured Data Analysis
 
@@ -523,11 +561,48 @@ chart_type
     # -----------------------------
 
     
+        return format_response({
+        "question": request.question,
+        "intent": routed_response.get("intent"),
+        "response_type": "structured",
+        "source": "data_analysis",
+        "filename": uploaded_file.get("filename"),
+        "chart": chart,
+        "insights": insights,
+        "data": result.to_dict(orient="records")
+    })
+
+
+    # Final Response
+
+    return format_response({
+        "question": request.question,
+        "intent": routed_response.get("intent"),
+        "response_type": "structured",
+        "source": "data_analysis",
+        "filename": uploaded_file.get("filename"),
+        "chart": chart,
+        "insights": insights,
+        "data": result.to_dict(orient="records")
+    })
+
+
+# ----------------------------------
+# Capabilities API
+# ----------------------------------
+
+@app.get("/capabilities")
+def get_capabilities():
+
+    supported = get_supported_capabilities()
+
+    unsupported = get_unsupported_capabilities()
+
     return {
-    "question": request.question,
-    "response_type": "structured",
-    "source": "data_analysis",
-    "chart": chart,
-    "insights": insights,
-    "data": result.to_dict(orient="records")
-}
+        "application": "OmniAgent AI",
+        "supported_count": len(supported),
+        "unsupported_count": len(unsupported),
+        "supported_capabilities": supported,
+        "unsupported_capabilities": unsupported
+    }
+

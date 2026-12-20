@@ -1,10 +1,23 @@
 
+import logging
+
+from services.intent_classifier import classify_intent
+
+from services.capability_manager import (
+    handle_unsupported_request
+)
+
+from services.error_handler import InvalidInputError
+
 from services.question_processor import (
     process_general_question,
     process_document_question,
     process_json_question,
     summarize_document
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 # ----------------------------------
@@ -28,27 +41,12 @@ def identify_summary_type(question):
 
 
 # ----------------------------------
-# Universal Question Router
+# Fallback Intent Classification
 # ----------------------------------
 
-def route_question(question, uploaded_file=None):
-
-    question = question.strip()
-
-    if not question:
-        raise ValueError("Question cannot be empty.")
-
-    # General conversation without file
-
-    if uploaded_file is None:
-
-        return process_general_question(question)
-
-    content_type = uploaded_file["content_type"]
+def fallback_intent(question, content_type=None):
 
     normalized_question = question.lower()
-
-    # Document summarization
 
     summary_prefixes = (
         "summarize",
@@ -56,49 +54,151 @@ def route_question(question, uploaded_file=None):
         "give me a summary",
         "provide a summary",
         "generate a summary",
-        "generate an executive summary",
-        "create a summary"
+        "generate an executive summary"
     )
 
     if content_type in ["text", "json"]:
 
-        if normalized_question.startswith(summary_prefixes):
+        if normalized_question.startswith(
+            summary_prefixes
+        ):
+            return "summarization"
 
-            summary_type = identify_summary_type(question)
+    return None
 
-            return summarize_document(
-                uploaded_file,
-                summary_type
+
+# ----------------------------------
+# Advanced Question Router
+# ----------------------------------
+
+def route_question(question, uploaded_file=None):
+
+    question = question.strip()
+
+    if not question:
+
+        raise InvalidInputError(
+            "Question cannot be empty."
+        )
+
+    content_type = (
+        uploaded_file["content_type"]
+        if uploaded_file is not None
+        else None
+    )
+
+    # Identify intent using Gemini
+
+    try:
+
+        classification = classify_intent(
+            question,
+            content_type
+        )
+
+        intent = classification["intent"]
+
+    except Exception:
+
+        logger.warning(
+            "Intent classification failed."
+        )
+
+        intent = fallback_intent(
+            question,
+            content_type
+        )
+
+        if intent is None:
+
+            from services.error_handler import AIServiceError
+
+            raise AIServiceError(
+                "Unable to understand your request. "
+                "Please try again."
             )
 
-    # PDF, Word and TXT
+    # Unsupported requests
 
-    if content_type == "text":
+    if intent == "unsupported":
 
-        return process_document_question(
+        response = handle_unsupported_request(
+            question
+        )
+
+    # General conversation
+
+    elif uploaded_file is None:
+
+        response = process_general_question(
+            question
+        )
+
+    # Document summarization
+
+    elif (
+        intent == "summarization"
+        and content_type in ["text", "json"]
+    ):
+
+        response = summarize_document(
+            uploaded_file,
+            identify_summary_type(question)
+        )
+
+    # Document processing
+
+    elif content_type == "text":
+
+        response = process_document_question(
             question,
             uploaded_file
         )
 
-    # General JSON
+    # JSON processing
 
     elif content_type == "json":
 
-        return process_json_question(
+        response = process_json_question(
             question,
             uploaded_file
         )
 
-    # Structured Data
+    # Structured data processing
 
     elif content_type == "structured":
 
-        return {
-            "question": question,
-            "response_type": "structured",
-            "source": "data_analysis"
-        }
+        if intent in [
+            "data_analysis",
+            "visualization",
+            "comparison"
+        ]:
+
+            response = {
+                "question": question,
+                "response_type": "structured",
+                "source": "data_analysis"
+            }
+
+        else:
+
+            response = handle_unsupported_request(
+                question
+            )
+
+            response["answer"] = (
+                "This task is not yet supported for "
+                "structured datasets. Please ask a "
+                "supported data analysis or chart question."
+            )
 
     else:
 
-        raise ValueError("Unsupported content type.")
+        raise InvalidInputError(
+            "Unsupported content type."
+        )
+
+    response["question"] = question
+    response["intent"] = intent
+
+    return response
