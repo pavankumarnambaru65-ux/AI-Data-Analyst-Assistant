@@ -23,3 +23,6 @@ requirements-legacy.txt
 
 # Uploaded files
 Backend/uploads
+
+# ChromaDB persistent storage
+Backend/vector_store/
