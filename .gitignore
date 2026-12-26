@@ -9,6 +9,10 @@ __pycache__/
 # Virtual environments
 venv/
 .venv/
+venv312/
+
+# Legacy dependencies backup
+requirements-legacy.txt
 
 # macOS
 .DS_Store
