@@ -26,3 +26,5 @@ Backend/uploads
 
 # ChromaDB persistent storage
 Backend/vector_store/
+
+Backend/memory_store/
