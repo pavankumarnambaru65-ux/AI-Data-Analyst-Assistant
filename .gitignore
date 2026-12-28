@@ -28,3 +28,6 @@ Backend/uploads
 Backend/vector_store/
 
 Backend/memory_store/
+
+# Generated output files
+Backend/generated_files/
