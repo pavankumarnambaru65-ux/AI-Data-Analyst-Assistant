@@ -115,3 +115,4 @@ websocket-client==1.9.2
 websockets==17.4
 xlsxwriter==3.3.7
 yarl==1.25.1
+tavily-python
