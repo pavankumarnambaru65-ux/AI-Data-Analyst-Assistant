@@ -31,3 +31,14 @@ Backend/memory_store/
 
 # Generated output files
 Backend/generated_files/
+
+# Gmail OAuth credentials and tokens
+Backend/gmail_credentials/
+client_secret_*.json
+credentials.json
+token.json
+
+# Downloaded Gmail attachments
+Backend/gmail_attachments/
+
+Backend/gmail_outgoing_attachments/
